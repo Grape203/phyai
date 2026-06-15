@@ -1,10 +1,13 @@
 """Process-level engine that drives a single registered model plugin.
 
-The :class:`Engine` is a thin programmatic dispatcher; it does *not*
-parse argv or read environment variables. A future server (HTTP /
-gRPC / RPC / ...) is expected to wrap this engine, translate external
-requests into a model-specific request object, and call
-:meth:`Engine.step`. Until that server lands, the intended caller is
+The :class:`Engine` is a thin programmatic dispatcher; it does not
+parse argv. A future server (HTTP / gRPC / RPC / ...) is expected to
+wrap this engine, translate external requests into a model-specific
+request object, and call :meth:`Engine.step`. Runtime defaults are
+still centralized in :class:`~phyai.engine_config.EngineConfig`; the
+optional ``PHYAI_LINEAR_SAMPLE_SPECS`` environment variable only narrows
+linear-kernel validation on hardware that does not provide every
+registered sample backend. Until that server lands, the intended caller is
 in-process Python (tests, scripts, notebooks).
 
 Three concepts:
@@ -37,6 +40,8 @@ add one import line at the bottom of this file.
 """
 
 from __future__ import annotations
+
+import os
 
 import abc
 import logging
@@ -274,7 +279,16 @@ class Engine:
             mesh_dim_names=("dp", "ep", "sp", "cp", "tp"),
             device=device_type,
         )
-        L.init()
+        linear_sample_specs_env = os.environ.get("PHYAI_LINEAR_SAMPLE_SPECS")
+        if linear_sample_specs_env:
+            linear_sample_specs = [
+                item.strip()
+                for item in linear_sample_specs_env.split(",")
+                if item.strip()
+            ]
+            L.init(sample_specs=linear_sample_specs)
+        else:
+            L.init()
 
         # 4. Resolve the requested plugin and validate the args bundle.
         entry_cls = self._plugins.get(args.plugin)
@@ -388,3 +402,6 @@ __all__ = [
 
 from phyai.models.pi05 import main_pi05 as _main_pi05  # noqa: E402, F401
 from phyai.models.walloss import main_walloss as _main_walloss  # noqa: E402, F401
+
+
+from phyai.models.walloss05 import main_walloss05 as _main_walloss05  # noqa: E402, F401
